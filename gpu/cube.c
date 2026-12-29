@@ -40,21 +40,36 @@ static void setup(void){
  label(1060,1,"320 x 320    /    2x SCALE",0xffd5b9a2);
  label(1150,2,"TAP TO EXIT",0xffffd964);
 }
+static double render_ms,copy_ms,pan_ms;
 static void present(unsigned *p,int pitch,double fps){
+ double a0=now();
+ // Stage both scanlines in cached memory. Reads from fb0 are very slow.
+ unsigned row[2*N] __attribute__((aligned(64)));
+ unsigned src[N] __attribute__((aligned(64)));
  for(int y=0;y<N;y++){
   unsigned *dst=fb+(260+y*2)*STRIDE+40;
+  // Burst reads avoid a separate bus transaction for each GPU pixel.
+  memcpy(src,p+y*pitch,sizeof src);
   for(int x=0;x<N;x++){
-   unsigned a=p[y*pitch+x];
+   unsigned a=src[x];
    unsigned b=0xff000000|(a&0xff00)|((a>>16)&255)|((a&255)<<16);
-   dst[x*2]=dst[x*2+1]=b;
+   row[x*2]=row[x*2+1]=b;
   }
-  memcpy(dst+STRIDE,dst,N*8);
+  memcpy(dst,row,sizeof row);
+  memcpy(dst+STRIDE,row,sizeof row);
  }
- char buf[32];
- if(fps>0)snprintf(buf,sizeof buf,"%.1f FPS",fps);else strcpy(buf,"... FPS");
- for(int i=920*STRIDE;i<1020*STRIDE;i++)fb[i]=0xff1a1008;
- label(930,2,buf,0xffffffff);
+ static double shown=-1;
+ if(fps!=shown){
+  shown=fps;
+  char buf[32];
+  if(fps>0)snprintf(buf,sizeof buf,"%.1f FPS",fps);else strcpy(buf,"... FPS");
+  for(int i=920*STRIDE;i<1020*STRIDE;i++)fb[i]=0xff1a1008;
+  label(930,2,buf,0xffffffff);
+ }
+ // FBIOPAN_DISPLAY waits for the video panel on this device.
+ double a1=now();copy_ms+=1000*(a1-a0);
  if(ioctl(screen,0x4606,var)<0){perror("pan");exit(1);}
+ pan_ms+=1000*(now()-a1);
 }
 static void draw(struct fd_state *s,float t){
  float a=.83f*t+.65f,b=.65f*t+.48f;
@@ -103,11 +118,16 @@ int main(int argc,char **argv){
  double start=now(),last=start,fps=0;
  int frames=0,count=0;
  unsigned prev=0;
- while(now()-start<180){
+ const char *duration=getenv("CUBE_BENCH");
+ int seconds=duration?atoi(duration):180;
+ if(seconds<1||seconds>180)seconds=180;
+ while(now()-start<seconds){
   struct {int sec,usec;unsigned short type,code;int value;} ev;
   while(input>=0&&read(input,&ev,sizeof ev)==sizeof ev)
    if(ev.type==3&&ev.code==57&&ev.value>=0)goto done;
+  double t0=now();
   draw(s,test?frames*.16:now()-start);
+  render_ms+=1000*(now()-t0);
   unsigned *p=fd_bo_map(surf->bo);
   if(test){
    unsigned hash=1,pixels=0;
@@ -124,9 +144,9 @@ int main(int argc,char **argv){
    fps=count/(time-last);last=time;count=0;
    fprintf(stderr,"%.1f FPS\n",fps);
   }
-  if(!test)usleep(1000);
  }
 done:
+ if(!test && frames)fprintf(stderr,"%d frames %.2f fps, GPU+setup %.2f copy %.2f pan %.2f ms\n",frames,frames/(now()-start),render_ms/frames,copy_ms/frames,pan_ms/frames);
  fd_fini(s);
  return 0;
 }
