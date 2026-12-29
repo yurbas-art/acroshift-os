@@ -531,14 +531,17 @@ func run() {
 	}()
 	checkTick := time.NewTicker(time.Second)
 	paint := time.NewTicker(40 * time.Millisecond)
-	animation := time.NewTicker(time.Second / 60)
-	animation.Stop()
-	defer animation.Stop()
-	animating := false
+	// The LT26w framebuffer pan blocks until the next display refresh.
+	animation := make(chan struct{})
+	close(animation)
 	active := time.Now()
 	dirty := true
 	light(brightness)
 	for {
+		var next <-chan struct{}
+		if scene != nil {
+			next = animation
+		}
 		select {
 		case <-quit:
 			return
@@ -610,21 +613,11 @@ func run() {
 			if menu || time.Since(active) < 2*time.Second || active.Second() == time.Now().Second() {
 				dirty = true
 			}
-		case <-animation.C:
-			if scene != nil {
-				scene.paint()
-			}
+		case <-next:
+			scene.paint()
 		case <-paint.C:
 			if scene != nil {
-				if !animating {
-					animation.Reset(time.Second / 60)
-					animating = true
-				}
 				continue
-			}
-			if animating {
-				animation.Stop()
-				animating = false
 			}
 			if last != "" && time.Since(stamp) > 115*time.Millisecond {
 				last = ""

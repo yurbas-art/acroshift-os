@@ -12,6 +12,10 @@ import (
 
 // Exercise the live terminal renderer, bypassing page reuse for animated colours.
 type auroraScene struct {
+	first           time.Time
+	totalFrames     int
+	redraw          bool
+	cost            [4]float64
 	sheets          [3]page
 	raw             [256 * 64]uint32
 	start, last     time.Time
@@ -26,8 +30,12 @@ const ink = 0x050e21
 var scene *auroraScene
 
 func (a *auroraScene) selectCPU(cpu bool) {
+	a.redraw = true
 	a.cpu = cpu || gpu == nil
 	a.last = time.Now()
+	a.first = a.last
+	a.totalFrames = 0
+	a.cost = [4]float64{}
 	a.frames, a.submits, a.fps = 0, 0, 0
 	a.load = "n/a"
 }
@@ -59,19 +67,32 @@ func (a *auroraScene) tap(p point) {
 	a.selectCPU(p.x >= 245)
 }
 func (a *auroraScene) paint() {
+	begin := time.Now()
 	t := time.Since(a.start).Seconds()
 	// The demo is portrait regardless of the console's saved rotation.
 	savedRot, savedLandscape := rotation, landscape
 	rotation, landscape = 0, false
 	savedUnder := under
 	under = ink
-	box(0, 0, 720, 1280, ink)
+	full := a.redraw
+	update := full || a.frames == 0
+	a.redraw = false
+	if full {
+		box(0, 0, 720, 1280, ink)
+	} else {
+		box(40, 150, 640, 788, ink)
+	}
 	// Draw the HUD on CPU so it never contributes to the submission count.
 	device := gpu
 	gpu = nil
-	text(32, 34, 1, 0x81b3dc, "ACROSHIFT  /  GLYPH LAB")
-	text(32, 81, 2, white, "A U R O R A")
-	text(518, 93, 1, mint, fmt.Sprintf("%5.1f FPS", a.fps))
+	if full {
+		text(32, 34, 1, 0x81b3dc, "ACROSHIFT  /  GLYPH LAB")
+		text(32, 81, 2, white, "A U R O R A")
+	}
+	if update {
+		box(518, 93, 144, 32, ink)
+		text(518, 93, 1, mint, fmt.Sprintf("%5.1f FPS", a.fps))
+	}
 	gpu = device
 	if gpu == nil {
 		a.cpu = true
@@ -82,6 +103,7 @@ func (a *auroraScene) paint() {
 		shades[layer] = [3]int{0x8054ff + int(95*f)<<16, 0x008cff + int(106*f)<<8, 0x37ffd0 + int(145*f)<<16}[layer]
 	}
 	if !a.cpu {
+		pt := time.Now()
 		if err := a.palette(shades); err != nil {
 			fmt.Println("aurora GPU fallback:", err)
 			gpu.close()
@@ -89,13 +111,10 @@ func (a *auroraScene) paint() {
 			a.selectCPU(true)
 		} else {
 			a.submits++
+			a.cost[0] += time.Since(pt).Seconds() * 1000
 		}
 	}
 	for layer, shade := range shades {
-		key := pageKey{0, shade, ink}
-		if !a.cpu {
-			gpu.pages[key] = &a.sheets[layer]
-		}
 		g := gpu
 		if a.cpu {
 			gpu = nil
@@ -106,17 +125,26 @@ func (a *auroraScene) paint() {
 			phase := x*6.28 + t*.92 + float64(layer)*1.74
 			mid := 539 + 155*math.Sin(phase) + 77*math.Cos(phase*1.8-t*1.45)
 			span := 2 + int(2.4*(1+math.Sin(phase*1.4-t*.66)))
+			// Keep the full ribbon inside the animated viewport, including its tips.
+			center := max(150+span*32, min(938-(span+1)*32, int(mid)))
 			for j := -span; j <= span; j++ {
 				d := math.Abs(float64(j)) / float64(span+1)
 				z := int((1-d)*7 + .95*math.Sin(phase*3+float64(j)+t*3))
 				ch := symbols[min(8, max(0, z))]
-				text(40+col*16, int(mid)+j*32, 1, shade, string(ch))
+				y := center + j*32
+				if a.cpu {
+					text(40+col*16, y, 1, shade, string(ch))
+				} else {
+					glyph := &a.sheets[layer][ch-32]
+					off := y*stride + 40 + col*16
+					for k := 0; k < 512; k += 16 {
+						copy(frame[off:off+16], glyph[k:k+16])
+						off += stride
+					}
+				}
 			}
 		}
 		gpu = g
-		if g != nil {
-			delete(g.pages, key)
-		}
 	}
 	device = gpu
 	gpu = nil
@@ -124,26 +152,50 @@ func (a *auroraScene) paint() {
 	if a.cpu {
 		mode = "CPU"
 	}
-	box(32, 938, 656, 2, 0x244363)
-	text(32, 964, 1, white, mode)
-	text(388, 964, 1, dim, "KGSL BUSY  "+a.load)
-	text(32, 1020, 1, mint, fmt.Sprintf("GPU BATCHES   %07d", a.submits))
-	text(32, 1064, 1, dim, "16x32 GLYPHS  /  LIVE PALETTE")
-	for i, name := range []string{"GPU", "CPU", "EXIT"} {
-		col := 0x153156
-		if (i == 0 && !a.cpu) || (i == 1 && a.cpu) {
-			col = 0x096897
+	if full {
+		box(32, 938, 656, 2, 0x244363)
+		text(32, 964, 1, white, mode)
+	}
+	if update {
+		box(388, 964, 320, 32, ink)
+		box(32, 1020, 400, 32, ink)
+		text(388, 964, 1, dim, "KGSL BUSY  "+a.load)
+		text(32, 1020, 1, mint, fmt.Sprintf("GPU BATCHES   %07d", a.submits))
+	}
+	if full {
+		text(32, 1064, 1, dim, "16x32 GLYPHS  /  LIVE PALETTE")
+		for i, name := range []string{"GPU", "CPU", "EXIT"} {
+			col := 0x153156
+			if (i == 0 && !a.cpu) || (i == 1 && a.cpu) {
+				col = 0x096897
+			}
+			box(28+224*i, 1135, 212, 105, col)
+			under = col
+			label(28+224*i, 1135, 212, 105, name, white, 2)
 		}
-		box(28+224*i, 1135, 212, 105, col)
-		under = col
-		label(28+224*i, 1135, 212, 105, name, white, 2)
 	}
 	under = savedUnder
 	gpu = device
 	rotation, landscape = savedRot, savedLandscape
-	copy(mem, unsafe.Slice((*byte)(unsafe.Pointer(&frame[0])), len(mem)))
+	beforeCopy := time.Now()
+	src := unsafe.Slice((*byte)(unsafe.Pointer(&frame[0])), len(mem))
+	if full {
+		copy(mem, src)
+	} else {
+		lo, hi := 150*stride*4, 938*stride*4
+		if update {
+			lo = 93 * stride * 4
+			hi = 1052 * stride * 4
+		}
+		copy(mem[lo:hi], src[lo:hi])
+	}
+	beforePan := time.Now()
 	ioctl(0x4606, uintptr(unsafe.Pointer(&v[0])))
+	a.cost[1] += beforeCopy.Sub(begin).Seconds() * 1000
+	a.cost[2] += beforePan.Sub(beforeCopy).Seconds() * 1000
+	a.cost[3] += time.Since(beforePan).Seconds() * 1000
 	a.frames++
+	a.totalFrames++
 	if elapsed := time.Since(a.last).Seconds(); elapsed >= 1 {
 		a.fps = float64(a.frames) / elapsed
 		a.frames = 0
@@ -153,7 +205,9 @@ func (a *auroraScene) paint() {
 		if _, e := fmt.Sscan(read("/sys/class/kgsl/kgsl-3d0/gpubusy"), &busy, &total); e == nil && total > 0 && busy >= 0 && busy <= total {
 			a.load = fmt.Sprintf("%.1f%%", 100*float64(busy)/float64(total))
 		}
-		s := fmt.Sprintf("%s %.1f FPS batches=%d busy=%s\n", mode, a.fps, a.submits, a.load)
+		s := fmt.Sprintf("%s %.1f FPS batches=%d busy=%s mean=%.2f frames=%d\n", mode, a.fps, a.submits, a.load, float64(a.totalFrames)/time.Since(a.first).Seconds(), a.totalFrames)
+		n := float64(a.totalFrames)
+		s += fmt.Sprintf("ms/frame: compose %.2f (palette %.2f), copy %.2f, pan %.2f\n", a.cost[1]/n, a.cost[0]/n, a.cost[2]/n, a.cost[3]/n)
 		os.WriteFile("/run/aurora.stats", []byte(s), 0644)
 	}
 }
