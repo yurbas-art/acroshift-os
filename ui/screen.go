@@ -30,6 +30,7 @@ func resize() {
 	pty.Setsize(master, &pty.Winsize{Rows: uint16(rows), Cols: uint16(columns)})
 	scroll = 0
 }
+
 func angle() int {
 	a, _ := strconv.Atoi(read("/etc/hikari-angle"))
 	if a == 90 || a == 180 || a == 270 {
@@ -37,6 +38,7 @@ func angle() int {
 	}
 	return 0
 }
+
 func present() {
 	if rotation == 0 {
 		for y := 0; y < 1280; y++ {
@@ -104,6 +106,7 @@ func logical(p point) point {
 	}
 	return p
 }
+
 func console() {
 	if hidden {
 		btn(190, 0, 246, 76, "Клавиатура", "KEYS")
@@ -163,6 +166,7 @@ func console() {
 		box(16+cur.X*16, start+cur.Y*32+28, 15, 3, mint)
 	}
 }
+
 func refreshAngle() {
 	if a := angle(); a != rotation {
 		rotation = a
@@ -180,12 +184,13 @@ func changeAngle() {
 	}
 	refreshAngle()
 }
+
 func gesture(p point, origin *point) {
-	if p.x == -2 {
+	if p.x == touchEnd {
 		origin.y = -1
 		return
 	}
-	if p.x == -3 {
+	if p.x == touchMove {
 		if origin.y < 0 || menu || custom != "" {
 			return
 		}
@@ -212,6 +217,7 @@ func viewW() int {
 	}
 	return 720
 }
+
 func viewH() int {
 	if landscape {
 		return 720
@@ -224,6 +230,7 @@ func panelRect(x, y, w, h int) (int, int, int, int) {
 	l, t := x*viewW()/720, y*viewH()/1280
 	return l, t, (x+w)*viewW()/720 - l, (y+h)*viewH()/1280 - t
 }
+
 func panelText(x, y, z, c int, s string) {
 	if landscape {
 		if y == 23 {

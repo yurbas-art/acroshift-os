@@ -1,14 +1,20 @@
 #!/bin/sh
 set -e
 case ${1:-status} in
- on) rfkill unblock bluetooth
- sleep 1
- test -d /sys/class/bluetooth/hci0 || hciattach -t 10 /dev/ttyHS0 bcm43xx 115200 flow
- hciconfig hci0 up
- hciconfig hci0 version;;
- off) hciconfig hci0 down || :
- killall hciattach || :
- rfkill block bluetooth;;
- status) hciconfig -a;;
- *) echo "bt on|off|status";exit 2;;
+    on)
+        rfkill unblock bluetooth
+        sleep 1
+        test -d /sys/class/bluetooth/hci0 || hciattach -t 10 /dev/ttyHS0 bcm43xx 115200 flow
+        hciconfig hci0 up
+        hciconfig hci0 version
+        ;;
+    off)
+        hciconfig hci0 down || :
+        killall hciattach || :
+        rfkill block bluetooth
+        ;;
+    status) hciconfig -a ;;
+    *)
+        echo "bt on|off|status"; exit 2
+        ;;
 esac

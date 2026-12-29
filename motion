@@ -1,15 +1,15 @@
 #!/bin/sh
 set -eu
 for n in /sys/class/input/event*/device/name; do
- [ "$(cat "$n")" = bma250 ] || continue
- p=${n%/device/name}
- dd if=/dev/input/${p##*/} bs=16 count=30 2>/dev/null | od -An -v -tu1 | awk '
+    [ "$(cat "$n")" = bma250 ] || continue
+    p=${n%/device/name}
+    dd if=/dev/input/${p##*/} bs=16 count=30 2>/dev/null | od -An -v -tu1 | awk '
  $9==3 && $10==0 && $11<3 {
   v=$13+256*$14+65536*$15+16777216*$16
   if(v>=2147483648)v-=4294967296
   a[$11]=v
  }
  $9==0 && $11==0 {print "X",a[0],"Y",a[1],"Z",a[2]}'
- exit
+    exit
 done
 exit 1

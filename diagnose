@@ -1,12 +1,12 @@
 #!/bin/sh
 set -eu
 cd /tmp
-stamp(){ cut -d' ' -f1 /proc/uptime; }
-sensors(){
- cat /sys/class/power_supply/bq27520/uevent
- cat /sys/class/power_supply/semc_battery_data/uevent
- cat /sys/class/power_supply/bq27520/capacity
- cat /sys/class/thermal/thermal_zone1/temp || true
+stamp() { cut -d' ' -f1 /proc/uptime; }
+sensors() {
+    cat /sys/class/power_supply/bq27520/uevent
+    cat /sys/class/power_supply/semc_battery_data/uevent
+    cat /sys/class/power_supply/bq27520/capacity
+    cat /sys/class/thermal/thermal_zone1/temp || true
 }
 uname -r
 df -h /
@@ -40,4 +40,4 @@ cat /proc/asound/cards
 cat /sys/class/input/input*/name
 cat /proc/fb
 ls /sys/class/net
-dmesg |grep -Ei 'EXT4-fs error|mmcblk1: error|I/O error' |tail -8
+dmesg | grep -Ei 'EXT4-fs error|mmcblk1: error|I/O error' | tail -8

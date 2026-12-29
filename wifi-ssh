@@ -5,28 +5,41 @@ cd /
 pidfile=/run/hikari-sshd.pid
 profile=/etc/ssh/hikari.network
 conf=/etc/ssh/hikari_sshd_config
-running(){
- test -s "$pidfile" || return 1
- pid=$(cat "$pidfile")
- test "$(readlink /proc/$pid/exe 2>/dev/null)" = /usr/sbin/sshd
+running() {
+    test -s "$pidfile" || return 1
+    pid=$(cat "$pidfile")
+    test "$(readlink /proc/$pid/exe 2>/dev/null)" = /usr/sbin/sshd
 }
-stop(){
- if running; then kill "$pid"; sleep 1; fi
+stop() {
+    if running; then
+        kill "$pid"
+        sleep 1
+    fi
 }
-addr(){
- ip -o -4 addr show dev wlan0 scope global | awk 'NR==1 {split($4,a,"/");print a[1]}'
+addr() {
+    ip -o -4 addr show dev wlan0 scope global | awk 'NR==1 {split($4,a,"/");print a[1]}'
 }
 case ${1:-status} in
- status) if running; then echo "ssh sony@$(cat /run/hikari-sshd.address)"; else echo "SSH off"; fi; exit;;
- off) touch /etc/ssh/hikari.off; stop; exit;;
- stop) stop;exit;;
- on) rm -f /etc/ssh/hikari.off;;
- auto) ;;
- *) echo 'wifi-ssh on|off|status';exit 2;;
+    status)
+        if running; then echo "ssh sony@$(cat /run/hikari-sshd.address)"; else echo "SSH off"; fi; exit
+        ;;
+    off)
+        touch /etc/ssh/hikari.off
+        stop; exit
+        ;;
+    stop)
+        stop; exit
+        ;;
+    on) rm -f /etc/ssh/hikari.off ;;
+    auto) ;;
+    *)
+        echo 'wifi-ssh on|off|status'; exit 2
+        ;;
 esac
 ip4=$(addr)
 if test -f /etc/ssh/hikari.off || test -z "$ip4" || ! sha256sum -c "$profile" >/dev/null 2>&1; then
- stop; echo 'SSH disabled or Wi-Fi profile changed'; exit 0
+    stop
+    echo 'SSH disabled or Wi-Fi profile changed'; exit 0
 fi
 if running && test "$(cat /run/hikari-sshd.address)" = "$ip4"; then exit 0; fi
 stop

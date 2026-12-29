@@ -14,7 +14,11 @@ import (
 var lab = "no"
 var cardCID, cardUUID string
 
-func read(path string) string { b, _ := os.ReadFile(path); return strings.TrimSpace(string(b)) }
+func read(path string) string {
+	data, _ := os.ReadFile(path)
+	return strings.TrimSpace(string(data))
+}
+
 func keypad() int {
 	for i := 0; i < 32; i++ {
 		p := "/dual/sys/class/input/event" + strconv.Itoa(i)
@@ -40,6 +44,7 @@ func keypad() int {
 	}
 	return -1
 }
+
 func choose() bool {
 	const flags = syscall.MS_RDONLY | syscall.MS_NOSUID | syscall.MS_NOEXEC | syscall.MS_NODEV
 	if syscall.Mount("proc", "/dual/proc", "proc", flags, "") != nil {
@@ -101,6 +106,7 @@ func choose() bool {
 	}
 	return false
 }
+
 func ready() bool {
 	for _, file := range []string{"init", "bin/busybox", "lib/ld-musl-armhf.so.1"} {
 		info, e := os.Lstat("/dual/alpine/" + file)
@@ -128,6 +134,13 @@ func loadModules() {
 	}
 }
 
+// This card reports a false capacity. Only the tested 239 MiB partition
+// after the first MiB may be used, even if a larger partition is present.
+const (
+	partitionSectors = "489472"
+	firstSector      = "2048"
+)
+
 func mountCard() bool {
 	if lab == "yes" {
 		loadModules()
@@ -144,12 +157,12 @@ func mountCard() bool {
 	for i := 0; i < 80 && read(path+"/size") == ""; i++ {
 		time.Sleep(100 * time.Millisecond)
 	}
-	if read(path+"/size") != "489472" {
+	if read(path+"/size") != partitionSectors {
 		return false
 	}
 	if lab != "yes" {
 		base := "/dual/sys/class/block/mmcblk1"
-		if read(path+"/start") != "2048" || read(base+"/device/type") != "SD" || len(cardCID) != 32 || read(base+"/device/cid") != cardCID {
+		if read(path+"/start") != firstSector || read(base+"/device/type") != "SD" || len(cardCID) != 32 || read(base+"/device/cid") != cardCID {
 			return false
 		}
 	}
@@ -188,6 +201,7 @@ func mountCard() bool {
 	}
 	return true
 }
+
 func sdRoot() bool {
 	if !mountCard() {
 		return false
@@ -200,6 +214,7 @@ func sdRoot() bool {
 	syscall.Chdir("/")
 	return true
 }
+
 func main() {
 	runtime.LockOSThread()
 	if os.Getpid() != 1 {

@@ -3,57 +3,79 @@ set -eu
 umask 077
 cfg=/etc/hikari-wifi.conf
 f=/lib/firmware/sony
-stop_wifi(){
- if test -f /run/hikari-dhcp.pid; then
-  pid=$(cat /run/hikari-dhcp.pid)
-  if test "$(cat /proc/$pid/comm 2>/dev/null)" = udhcpc; then kill "$pid" || :; fi
-  rm -f /run/hikari-dhcp.pid
- fi
- if pidof wpa_supplicant >/dev/null; then wpa_cli -i wlan0 terminate || :; sleep 1; fi
- ip addr flush dev wlan0 || :
- ip link set wlan0 down || :
+stop_wifi() {
+    if test -f /run/hikari-dhcp.pid; then
+        pid=$(cat /run/hikari-dhcp.pid)
+        if test "$(cat /proc/$pid/comm 2>/dev/null)" = udhcpc; then kill "$pid" || :; fi
+        rm -f /run/hikari-dhcp.pid
+    fi
+    if pidof wpa_supplicant >/dev/null; then
+        wpa_cli -i wlan0 terminate || :
+        sleep 1
+    fi
+    ip addr flush dev wlan0 || :
+    ip link set wlan0 down || :
 }
 case ${1:-status} in
- off) touch /etc/hikari-wifi.off; stop_wifi;exit;;
- auto) test -s "$cfg" && test ! -f /etc/hikari-wifi.off || exit 0;;
- status) ip -br addr show wlan0; wpa_cli -i wlan0 status;exit;;
- scan|connect|start|on) ;;
- *) echo "wifi scan|connect|on|off|status";exit 2;;
+    off)
+        touch /etc/hikari-wifi.off
+        stop_wifi; exit
+        ;;
+    auto) test -s "$cfg" && test ! -f /etc/hikari-wifi.off || exit 0 ;;
+    status)
+        ip -br addr show wlan0
+        wpa_cli -i wlan0 status; exit
+        ;;
+    scan | connect | start | on) ;;
+    *)
+        echo "wifi scan|connect|on|off|status"; exit 2
+        ;;
 esac
 test -d /sys/class/net/wlan0 || insmod "$f/bcm4330.ko" firmware_path="$f/fw_bcm4330b2.bin" nvram_path="$f/calibration"
 if test "$1" = scan; then
- ip link set wlan0 up
- if pidof wpa_supplicant >/dev/null; then wpa_cli -i wlan0 scan; sleep 4; wpa_cli -i wlan0 scan_results
- else iw dev wlan0 scan | grep 'SSID:'; fi
- exit
+    ip link set wlan0 up
+    if pidof wpa_supplicant >/dev/null; then
+        wpa_cli -i wlan0 scan
+        sleep 4
+        wpa_cli -i wlan0 scan_results
+    else iw dev wlan0 scan | grep 'SSID:'; fi
+    exit
 fi
 if test "$1" = connect; then
- printf 'SSID: '; IFS= read -r ssid
- test -n "$ssid"
- printf 'WPA2 password: '
- trap 'stty echo; rm -f "$cfg.tmp"' EXIT
- trap 'exit 1' INT TERM HUP
- stty -echo; IFS= read -r pass; stty echo; echo
- key=$(printf '%s\n' "$pass" | wpa_passphrase "$ssid" | sed -n 's/^[[:space:]]*psk=//p')
- unset pass
- test "${#key}" = 64 || { echo "Invalid WPA2 password"; exit 1; }
- hex=$(printf %s "$ssid"|od -An -tx1|tr -d ' \n')
- printf 'ctrl_interface=/run/wpa_supplicant\nnetwork={\n ssid=%s\n psk=%s\n}\n' "$hex" "$key" >"$cfg.tmp"
- mv "$cfg.tmp" "$cfg"
- trap - EXIT INT TERM HUP
+    printf 'SSID: '
+    IFS= read -r ssid
+    test -n "$ssid"
+    printf 'WPA2 password: '
+    trap 'stty echo; rm -f "$cfg.tmp"' EXIT
+    trap 'exit 1' INT TERM HUP
+    stty -echo
+    IFS= read -r pass
+    stty echo
+    echo
+    key=$(printf '%s\n' "$pass" | wpa_passphrase "$ssid" | sed -n 's/^[[:space:]]*psk=//p')
+    unset pass
+    test "${#key}" = 64 || {
+        echo "Invalid WPA2 password"; exit 1
+    }
+    hex=$(printf %s "$ssid" | od -An -tx1 | tr -d ' \n')
+    printf 'ctrl_interface=/run/wpa_supplicant\nnetwork={\n ssid=%s\n psk=%s\n}\n' "$hex" "$key" >"$cfg.tmp"
+    mv "$cfg.tmp" "$cfg"
+    trap - EXIT INT TERM HUP
 fi
-test -s "$cfg" || { echo 'Run wifi connect';exit 1; }
+test -s "$cfg" || {
+    echo 'Run wifi connect'; exit 1
+}
 rm -f /etc/hikari-wifi.off
 stop_wifi
 ip link set wlan0 up
 LD_PRELOAD=/usr/local/lib/netfix.so wpa_supplicant -B -i wlan0 -D nl80211 -c "$cfg"
 for i in $(seq 1 25); do
- if wpa_cli -i wlan0 status | grep -q '^wpa_state=COMPLETED'; then
-  udhcpc -i wlan0 -p /run/hikari-dhcp.pid -n -t 5
-  ntpd -q -p pool.ntp.org >/tmp/ntp.log 2>&1 &
-  exit 0
- fi
- sleep 1
+    if wpa_cli -i wlan0 status | grep -q '^wpa_state=COMPLETED'; then
+        udhcpc -i wlan0 -p /run/hikari-dhcp.pid -n -t 5
+        ntpd -q -p pool.ntp.org >/tmp/ntp.log 2>&1 &
+        exit 0
+    fi
+    sleep 1
 done
 echo "No connection. Retry with wifi on."
 stop_wifi

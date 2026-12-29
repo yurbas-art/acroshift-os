@@ -32,6 +32,7 @@ func (g *renderer) close() {
 	g.child.Process.Kill()
 	g.child.Wait()
 }
+
 func startGPU() error {
 	path, err := os.Executable()
 	if err != nil {
@@ -60,6 +61,7 @@ func startGPU() error {
 	gpu = g
 	return nil
 }
+
 func (g *renderer) fetch(k pageKey) (*page, error) {
 	timer := time.AfterFunc(2*time.Second, func() { g.child.Process.Kill() })
 	defer timer.Stop()
@@ -93,6 +95,7 @@ func (g *renderer) fetch(k pageKey) (*page, error) {
 	g.batches++
 	return p, nil
 }
+
 func (g *renderer) blit(n, x, y, z, fg int) bool {
 	k := pageKey{n / 64 * 64, fg, under}
 	p := g.pages[k]
@@ -130,6 +133,7 @@ func (g *renderer) blit(n, x, y, z, fg int) bool {
 	}
 	return true
 }
+
 func benchGPU() {
 	term = vt.New(vt.WithSize(43, 20), vt.WithWriter(io.Discard))
 	for i := 0; i < 19; i++ {
@@ -199,6 +203,7 @@ func rendererStatus() {
 	}
 	os.WriteFile("/run/acroshift-renderer", []byte(status+"\n"), 0644)
 }
+
 func refreshRenderer() bool {
 	mode := read(rendererFile)
 	if mode == requested {

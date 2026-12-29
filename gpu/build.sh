@@ -28,15 +28,21 @@ cc=${CC:-arm-linux-gnueabihf-gcc}
 lib=$usr/lib
 bison -p asm_yy -d -o parser.c asm/parser.y
 flex -o lexer.c asm/lexer.l
-$cc -std=gnu99 -O1 -ffunction-sections -fdata-sections -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -nostdlib -static -I. -Iasm -I../includes -isystem $usr/include -include assert.h -Wl,--gc-sections${KGSL_LD_EXTRA:-} $lib/crt1.o $lib/crti.o kg.c freedreno.c program.c asm/ir.c parser.c lexer.c quad.c -Wl,--start-group $lib/libc.a -lgcc -Wl,--end-group $lib/crtn.o -o testgpu
-"${STRIP:-arm-linux-gnueabihf-strip}" testgpu
-cp testgpu "$out/gpu-test"
-cp "$here/cube.c" .
+# Keep the musl startup objects and static libraries in link order.
+build_demo() {
+    local source=$1 binary=$2
+    "$cc" -std=gnu99 -O1 -ffunction-sections -fdata-sections \
+        -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -nostdlib -static \
+        -I. -Iasm -I../includes -isystem "$usr/include" -include assert.h \
+        "-Wl,--gc-sections${KGSL_LD_EXTRA:-}" "$lib/crt1.o" "$lib/crti.o" \
+        kg.c freedreno.c program.c asm/ir.c parser.c lexer.c "$source" \
+        -Wl,--start-group "$lib/libc.a" -lgcc -Wl,--end-group "$lib/crtn.o" -o "$binary"
+    "${STRIP:-arm-linux-gnueabihf-strip}" "$binary"
+    cp "$binary" "$out/"
+}
+
+cp "$here"/{cube,glyphs}.c .
 sed -n '/const char \*vertex_shader_asm =/,/^#endif/{ /^#endif/!p; }' tests/quad-flat.c >shaders.h
-$cc -std=gnu99 -O1 -ffunction-sections -fdata-sections -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -nostdlib -static -I. -Iasm -I../includes -isystem $usr/include -include assert.h -Wl,--gc-sections${KGSL_LD_EXTRA:-} $lib/crt1.o $lib/crti.o kg.c freedreno.c program.c asm/ir.c parser.c lexer.c cube.c -Wl,--start-group $lib/libc.a -lgcc -Wl,--end-group $lib/crtn.o -o cube-render
-"${STRIP:-arm-linux-gnueabihf-strip}" cube-render
-cp cube-render "$out/cube-render"
-cp "$here/glyphs.c" .
-$cc -std=gnu99 -O1 -ffunction-sections -fdata-sections -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -nostdlib -static -I. -Iasm -I../includes -isystem $usr/include -include assert.h -Wl,--gc-sections${KGSL_LD_EXTRA:-} $lib/crt1.o $lib/crti.o kg.c freedreno.c program.c asm/ir.c parser.c lexer.c glyphs.c -Wl,--start-group $lib/libc.a -lgcc -Wl,--end-group $lib/crtn.o -o gpu-glyphs
-"${STRIP:-arm-linux-gnueabihf-strip}" gpu-glyphs
-cp gpu-glyphs "$out/gpu-glyphs"
+build_demo quad.c gpu-test
+build_demo cube.c cube-render
+build_demo glyphs.c gpu-glyphs

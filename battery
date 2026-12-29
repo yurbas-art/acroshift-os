@@ -1,11 +1,16 @@
 #!/bin/sh
 set -eu
 cd /sys/class/power_supply
-sample(){
- printf '%s %s%% %s mV %s mA %s C %s\n' "$(cut -d. -f1 /proc/uptime)" "$(cat bq27520/capacity)" "$(( $(cat bq27520/voltage_now)/1000 ))" "$(( $(cat bq27520/current_now)/1000 ))" "$(awk '{print $1/10}' semc_battery_data/temp)" "$(cat chargalg/health)"
+sample() {
+    printf '%s %s%% %s mV %s mA %s C %s\n' "$(cut -d. -f1 /proc/uptime)" "$(cat bq27520/capacity)" "$(($(cat bq27520/voltage_now) / 1000))" "$(($(cat bq27520/current_now) / 1000))" "$(awk '{print $1/10}' semc_battery_data/temp)" "$(cat chargalg/health)"
 }
 case ${1:-now} in
- now) sample;;
- watch) while :;do sample;sleep 60;done;;
- *) echo "battery [watch]";exit 2;;
+    now) sample ;;
+    watch) while :; do
+        sample
+        sleep 60
+    done ;;
+    *)
+        echo "battery [watch]"; exit 2
+        ;;
 esac

@@ -8,15 +8,35 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unsafe"
 )
 
 const dockY = 724
 const card = 0x101f39
 const aqua = 0x50ebd4
 
-var apps = []string{"Терминал", "Монитор", "Сеть", "Аврора", "Секундомер", "Настройки"}
-var colors = []int{0x69daff, 0x55efba, 0xb09aff, 0xff85c4, 0xffbf6a, 0x8fadff}
+const slideDuration = 240 * time.Millisecond
+
+// The order matches the two rows of icons. The terminal has no overlay.
+const (
+	appTerminal = iota
+	appMonitor
+	appNetwork
+	appAurora
+	appTimer
+	appSettings
+)
+
+var apps = [...]struct {
+	command, title string
+	color          int
+}{
+	appTerminal: {"terminal", "Терминал", 0x69daff},
+	appMonitor:  {"monitor", "Монитор", 0x55efba},
+	appNetwork:  {"network", "Сеть", 0xb09aff},
+	appAurora:   {"aurora", "Аврора", 0xff85c4},
+	appTimer:    {"timer", "Секундомер", 0xffbf6a},
+	appSettings: {"settings", "Настройки", 0x8fadff},
+}
 
 type desktopView struct {
 	panel                  int
@@ -24,7 +44,7 @@ type desktopView struct {
 	closing, full, refresh bool
 	slideCount             int
 	slideFPS               float64
-	prev                   int
+	visibleHeight          int
 	dock, sheet            [stride * (1280 - dockY)]uint32
 	battery                int
 	ip                     string
@@ -47,6 +67,7 @@ func elapsedWatch() time.Duration {
 	}
 	return watchTime + time.Since(watchStart)
 }
+
 func openHome() {
 	fromHome = false
 	menu = false
@@ -56,12 +77,30 @@ func openHome() {
 	desk = &desktopView{full: true, refresh: true, measured: time.Now()}
 	desk.sample()
 }
+
+func (d *desktopView) toggleScreen() {
+	on = !on
+	if !on {
+		light(0)
+		return
+	}
+	light(brightness)
+	// Exclude screen-off time from both FPS counters.
+	d.full = true
+	d.measured = time.Now()
+	d.frames = 0
+	scene.first = d.measured
+	scene.totalFrames = 0
+	scene.submits = 0
+}
+
 func leaveHome() {
 	desk = nil
 	fromHome = false
 	auroraCommand("stop")
 	os.WriteFile("/run/desktop.stats", []byte("terminal\n"), 0644)
 }
+
 func deskCommand(s string) {
 	if s == "terminal" {
 		leaveHome()
@@ -74,15 +113,19 @@ func deskCommand(s string) {
 		return
 	}
 	openHome()
-	if i, ok := map[string]int{"monitor": 1, "network": 2, "aurora": 3, "timer": 4, "settings": 5}[s]; ok {
-		desk.launch(i)
+	for i, app := range apps {
+		if app.command == s {
+			desk.launch(i)
+			return
+		}
 	}
 }
+
 func (d *desktopView) launch(i int) {
 	switch i {
-	case 0:
+	case appTerminal:
 		leaveHome()
-	case 3:
+	case appAurora:
 		desk = nil
 		auroraCommand("start")
 		fromHome = true
@@ -93,10 +136,16 @@ func (d *desktopView) launch(i int) {
 		d.anim = time.Now()
 		d.closing = false
 		d.refresh = true
-		d.prev = 0
+		d.visibleHeight = 0
 	}
 }
-func (d *desktopView) hide() { d.closing = true; d.slideCount = 0; d.anim = time.Now() }
+
+func (d *desktopView) hide() {
+	d.closing = true
+	d.slideCount = 0
+	d.anim = time.Now()
+}
+
 func (d *desktopView) tap(p point) {
 	if p.x < 0 || p.x >= 720 {
 		return
@@ -107,7 +156,7 @@ func (d *desktopView) tap(p point) {
 		}
 		return
 	}
-	if d.closing || time.Since(d.anim) < 240*time.Millisecond {
+	if d.closing || time.Since(d.anim) < slideDuration {
 		return
 	}
 	if p.y < dockY || p.y >= 1160 || p.y < 834 && p.x > 590 {
@@ -115,7 +164,7 @@ func (d *desktopView) tap(p point) {
 		return
 	}
 	switch d.panel {
-	case 4:
+	case appTimer:
 		if p.y > 990 && p.y < 1130 {
 			if p.x > 360 {
 				watchStart = time.Time{}
@@ -127,7 +176,7 @@ func (d *desktopView) tap(p point) {
 				watchStart = time.Time{}
 			}
 		}
-	case 5:
+	case appSettings:
 		if p.y >= 883 && p.y < 989 {
 			if p.x < 360 {
 				brightness = max(10, brightness-20)
@@ -148,10 +197,11 @@ func (d *desktopView) tap(p point) {
 	}
 	d.refresh = true
 }
+
 func (d *desktopView) sample() {
 	d.battery = num(read("/sys/class/power_supply/bq27520/capacity"))
 	d.wifi = read("/sys/class/net/wlan0/operstate") == "up"
-	if d.panel == 2 {
+	if d.panel == appNetwork {
 		d.ip = "Нет адреса"
 		if n, e := net.InterfaceByName("wlan0"); e == nil {
 			if list, e := n.Addrs(); e == nil {
@@ -164,7 +214,7 @@ func (d *desktopView) sample() {
 			}
 		}
 	}
-	if d.panel == 1 {
+	if d.panel == appMonitor {
 		var info syscall.Sysinfo_t
 		if syscall.Sysinfo(&info) == nil {
 			d.uptime = fmt.Sprintf("%02d ч %02d мин", info.Uptime/3600, info.Uptime/60%60)
@@ -178,6 +228,7 @@ func (d *desktopView) sample() {
 	}
 	d.refresh = true
 }
+
 func roundBox(x, y, w, h, r, c int) {
 	box(x, y+r, w, h-2*r, c)
 	for j := 0; j < r; j++ {
@@ -186,30 +237,33 @@ func roundBox(x, y, w, h, r, c int) {
 		box(x+inset, y+h-1-j, w-2*inset, 1, c)
 	}
 }
+
 func dot(x, y, r, c int) { roundBox(x-r, y-r, 2*r+1, 2*r+1, r, c) }
+
 func stroke(x, y, u, v, r, c int) {
 	n := int(math.Hypot(float64(u-x), float64(v-y))) + 1
 	for i := 0; i <= n; i += 2 {
 		dot(x+(u-x)*i/n, y+(v-y)*i/n, r, c)
 	}
 }
+
 func icon(i, x, y int) {
-	c := colors[i]
+	c := apps[i].color
 	roundBox(x-65, y-65, 130, 130, 34, c)
 	roundBox(x-62, y-62, 124, 124, 32, card)
 	line := func(a, b, e, f int) { stroke(x+a, y+b, x+e, y+f, 4, c) }
 	switch i {
-	case 0:
+	case appTerminal:
 		line(-31, -22, -9, 0)
 		line(-9, 0, -31, 22)
 		line(1, 23, 32, 23)
-	case 1:
+	case appMonitor:
 		line(-40, 4, -21, 4)
 		line(-21, 4, -10, -29)
 		line(-10, -29, 6, 30)
 		line(6, 30, 18, -6)
 		line(18, -6, 38, -6)
-	case 2:
+	case appNetwork:
 		for _, r := range []float64{28, 48} {
 			for j := -40; j <= 40; j++ {
 				a := float64(j) / 45
@@ -217,17 +271,17 @@ func icon(i, x, y int) {
 			}
 		}
 		dot(x, y+21, 6, c)
-	case 3:
+	case appAurora:
 		for j := -3; j <= 3; j++ {
 			h := int(19 + 16*math.Sin(float64(j)*1.6))
 			line(j*11, -h, j*11, h)
 		}
-	case 4:
+	case appTimer:
 		dot(x, y+6, 32, c)
 		dot(x, y+6, 25, card)
 		line(-9, -36, 9, -36)
 		line(0, 6, 10, -10)
-	case 5:
+	case appSettings:
 		for j := -1; j <= 1; j++ {
 			line(-33, j*24, 33, j*24)
 			dot(x+18-36*j*j, y+j*24, 10, c)
@@ -235,20 +289,22 @@ func icon(i, x, y int) {
 		}
 	}
 }
+
 func (d *desktopView) drawDock() {
 	box(0, dockY, 720, 1280-dockY, ink)
-	for i, name := range apps {
+	for i, app := range apps {
 		x, y := 120+240*(i%3), 832+210*(i/3)
 		icon(i, x, y)
-		label(x-119, y+72, 238, 44, name, white, 1)
+		label(x-119, y+72, 238, 44, app.title, white, 1)
 	}
 	roundBox(270, 1224, 180, 8, 4, 0x567398)
 	copy(d.dock[:], frame[dockY*stride:])
 }
+
 func (d *desktopView) header() {
 	box(0, 0, 720, 300, ink)
 	for j := 0; j < 3; j++ {
-		stroke(42+j*12, 60, 54+j*12, 36, 3, colors[j])
+		stroke(42+j*12, 60, 54+j*12, 36, 3, apps[j].color)
 	}
 	text(100, 33, 1, white, "AcroShift")
 	mode := "GPU"
@@ -274,12 +330,13 @@ func (d *desktopView) header() {
 	days := []string{"Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"}
 	label(0, 236, 720, 44, fmt.Sprintf("%s, %d %s", days[now.Weekday()], now.Day(), months[now.Month()-1]), dim, 1)
 }
+
 func (d *desktopView) drawSheet() {
-	c := colors[d.panel]
+	c := apps[d.panel].color
 	box(0, dockY, 720, 1280-dockY, ink)
 	roundBox(20, 732, 680, 526, 38, card)
 	under = card
-	text(58, 756, 2, c, apps[d.panel])
+	text(58, 756, 2, c, apps[d.panel].title)
 	text(627, 762, 1, dim, "X")
 	item := func(i int, k, v string) { y := 844 + i*72; text(60, y, 1, dim, k); text(325, y, 1, white, v) }
 	button := func(x, y int, name string) {
@@ -289,12 +346,12 @@ func (d *desktopView) drawSheet() {
 		under = card
 	}
 	switch d.panel {
-	case 1:
+	case appMonitor:
 		item(0, "ОЗУ", d.ram)
 		item(1, "microSD", d.free)
 		item(2, "Батарея", d.temp)
 		item(3, "В работе", d.uptime)
-	case 2:
+	case appNetwork:
 		link := "Отключено"
 		if d.wifi {
 			link = "Подключено"
@@ -307,7 +364,7 @@ func (d *desktopView) drawSheet() {
 		}
 		item(2, "SSH", ssh)
 		item(3, "Узел", read("/proc/sys/kernel/hostname"))
-	case 4:
+	case appTimer:
 		t := int(elapsedWatch() / time.Second)
 		label(36, 842, 648, 120, fmt.Sprintf("%02d:%02d:%02d", t/3600, t/60%60, t%60), white, 3)
 		s := "Старт"
@@ -316,7 +373,7 @@ func (d *desktopView) drawSheet() {
 		}
 		button(60, 1020, s)
 		button(374, 1020, "Сброс")
-	case 5:
+	case appSettings:
 		item(0, "Яркость", fmt.Sprintf("%d %%", brightness*100/255))
 		button(60, 887, "Темнее")
 		button(374, 887, "Ярче")
@@ -327,6 +384,7 @@ func (d *desktopView) drawSheet() {
 	under = ink
 	copy(d.sheet[:], frame[dockY*stride:])
 }
+
 func (d *desktopView) paint(a *auroraScene) {
 	oldRot, oldLand, oldUnder := rotation, landscape, under
 	rotation, landscape, under = 0, false, ink
@@ -385,16 +443,16 @@ func (d *desktopView) paint(a *auroraScene) {
 	sliding := d.panel != 0 && d.slideCount >= 0
 	moving := false
 	if d.panel != 0 {
-		u := min(1.0, time.Since(d.anim).Seconds()/.24)
+		u := min(1.0, time.Since(d.anim).Seconds()/slideDuration.Seconds())
 		h := int((1 - math.Pow(1-u, 3)) * (1280 - dockY))
 		if d.closing {
 			h = 1280 - dockY - h
 		}
-		moving = h != d.prev || refresh || full
+		moving = h != d.visibleHeight || refresh || full
 		if moving {
 			copy(frame[dockY*stride:(1280-h)*stride], d.dock[:])
 			copy(frame[(1280-h)*stride:], d.sheet[:h*stride])
-			d.prev = h
+			d.visibleHeight = h
 		}
 		if d.closing && u >= 1 {
 			d.panel = 0
@@ -404,19 +462,18 @@ func (d *desktopView) paint(a *auroraScene) {
 	if len(mem) == 0 {
 		return
 	}
-	lo, hi := 300*stride*4, dockY*stride*4
+	lo, hi := 300, dockY
 	if refresh || full {
 		lo = 0
 	}
 	if moving || full {
-		hi = len(mem)
+		hi = 1280
 	}
-	src := unsafe.Slice((*byte)(unsafe.Pointer(&frame[0])), len(mem))
-	copy(mem[lo:hi], src[lo:hi])
-	ioctl(0x4606, uintptr(unsafe.Pointer(&v[0])))
+	copyRows(lo, hi)
+	panDisplay()
 	if sliding {
 		d.slideCount++
-		if time.Since(d.anim) >= 240*time.Millisecond {
+		if time.Since(d.anim) >= slideDuration {
 			d.slideFPS = float64(d.slideCount) / time.Since(d.anim).Seconds()
 			d.slideCount = -1
 		}

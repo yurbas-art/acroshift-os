@@ -39,6 +39,7 @@ func (a *auroraScene) selectCPU(cpu bool) {
 	a.frames, a.submits, a.fps = 0, 0, 0
 	a.load = "n/a"
 }
+
 func auroraCommand(cmd string) {
 	switch cmd {
 	case "start":
@@ -62,6 +63,7 @@ func auroraCommand(cmd string) {
 		}
 	}
 }
+
 func (a *auroraScene) tap(p point) {
 	if p.x < 0 || p.y < 1125 {
 		return
@@ -72,6 +74,7 @@ func (a *auroraScene) tap(p point) {
 	}
 	a.selectCPU(p.x >= 245)
 }
+
 func (a *auroraScene) paint() {
 	begin := time.Now()
 	t := time.Since(a.start).Seconds()
@@ -184,19 +187,16 @@ func (a *auroraScene) paint() {
 	gpu = device
 	rotation, landscape = savedRot, savedLandscape
 	beforeCopy := time.Now()
-	src := unsafe.Slice((*byte)(unsafe.Pointer(&frame[0])), len(mem))
-	if full {
-		copy(mem, src)
-	} else {
-		lo, hi := 150*stride*4, 938*stride*4
-		if update {
-			lo = 93 * stride * 4
-			hi = 1052 * stride * 4
-		}
-		copy(mem[lo:hi], src[lo:hi])
+	switch {
+	case full:
+		copyRows(0, 1280)
+	case update:
+		copyRows(93, 1052)
+	default:
+		copyRows(150, 938)
 	}
 	beforePan := time.Now()
-	ioctl(0x4606, uintptr(unsafe.Pointer(&v[0])))
+	panDisplay()
 	a.cost[1] += beforeCopy.Sub(begin).Seconds() * 1000
 	a.cost[2] += beforePan.Sub(beforeCopy).Seconds() * 1000
 	a.cost[3] += time.Since(beforePan).Seconds() * 1000

@@ -7,8 +7,6 @@ import (
 	_ "embed"
 	"encoding/binary"
 	"fmt"
-	"github.com/creack/pty"
-	"golang.org/x/crypto/ssh"
 	"io"
 	"log"
 	"net"
@@ -17,6 +15,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/creack/pty"
+	"golang.org/x/crypto/ssh"
 )
 
 //go:embed client.pub
@@ -27,6 +28,7 @@ func check(e error) {
 		log.Fatal(e)
 	}
 }
+
 func main() {
 	log.SetFlags(0)
 	key, _, _, _, e := ssh.ParseAuthorizedKey(pub)
@@ -47,6 +49,7 @@ func main() {
 	defer f.Close()
 	transport(f, cfg)
 }
+
 func serve(c net.Conn, cfg *ssh.ServerConfig) {
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(60 * time.Second))
@@ -68,6 +71,7 @@ func serve(c net.Conn, cfg *ssh.ServerConfig) {
 		}
 	}
 }
+
 func session(ch ssh.Channel, r <-chan *ssh.Request) {
 	defer ch.Close()
 	var size *pty.Winsize
@@ -162,6 +166,33 @@ func sum(b []byte) (s uint32) {
 	}
 	return
 }
+
+const maxPayload = 4096
+
+// ADB v1 sends six little-endian words followed by the payload.
+type adbHeader struct {
+	Command, Arg0, Arg1     uint32
+	Length, Checksum, Magic uint32
+}
+
+func readPacket(r io.Reader) (adbHeader, []byte, error) {
+	var h adbHeader
+	if err := binary.Read(r, binary.LittleEndian, &h); err != nil {
+		return h, nil, err
+	}
+	if h.Command != ^h.Magic || h.Length > maxPayload {
+		return h, nil, fmt.Errorf("invalid ADB header")
+	}
+	payload := make([]byte, h.Length)
+	if _, err := io.ReadFull(r, payload); err != nil {
+		return h, nil, err
+	}
+	if sum(payload) != h.Checksum {
+		return h, nil, fmt.Errorf("ADB checksum mismatch")
+	}
+	return h, payload, nil
+}
+
 func transport(f io.ReadWriter, cfg *ssh.ServerConfig) {
 	var mu sync.Mutex
 	send := func(tag string, a, b uint32, data []byte) bool {
@@ -194,21 +225,17 @@ func transport(f io.ReadWriter, cfg *ssh.ServerConfig) {
 	var seq uint32
 	online := false
 	for {
-		var h [6]uint32
-		if binary.Read(f, binary.LittleEndian, &h) != nil || h[0] != ^h[5] || h[3] > 4096 {
-			return
-		}
-		data := make([]byte, h[3])
-		if _, e := io.ReadFull(f, data); e != nil || sum(data) != h[4] {
+		header, data, err := readPacket(f)
+		if err != nil {
 			return
 		}
 		var tag [4]byte
-		binary.LittleEndian.PutUint32(tag[:], h[0])
-		a, b := h[1], h[2]
+		binary.LittleEndian.PutUint32(tag[:], header.Command)
+		a, b := header.Arg0, header.Arg1
 		switch string(tag[:]) {
 		case "CNXN":
 			stop()
-			online = send("CNXN", 0x01000000, 4096, []byte("device::ro.product.name=hikari;ro.product.model=AlpineLT26w;ro.product.device=hikari;features=;\x00"))
+			online = send("CNXN", 0x01000000, maxPayload, []byte("device::ro.product.name=hikari;ro.product.model=AlpineLT26w;ro.product.device=hikari;features=;\x00"))
 		case "OPEN":
 			if !online || strings.TrimRight(string(data), "\x00") != "localabstract:alpine-ssh" || active != nil {
 				send("CLSE", 0, a, nil)

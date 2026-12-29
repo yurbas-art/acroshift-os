@@ -1,18 +1,22 @@
 #!/bin/sh
 set -eu
-[ "$(id -u)" = 0 ] || { echo "Run cube on the phone as root";exit 1; }
+[ "$(id -u)" = 0 ] || {
+    echo "Run cube on the phone as root"; exit 1
+}
 [ "$(cat /sys/class/input/event2/device/name)" = clearpad ]
 [ "$(cat /sys/class/graphics/fb0/stride)" = 2944 ]
 exec 9>/run/cube.lock
 flock -n 9 || exit 1
 ui=$(pidof touchui)
 [ -n "$ui" ]
-resume(){
- kill -CONT "$ui" || :
- echo on >/tmp/lcd.cmd
+resume() {
+    kill -CONT "$ui" || :
+    echo on >/tmp/lcd.cmd
 }
 trap resume EXIT
 trap 'exit 1' HUP TERM INT
 kill -STOP "$ui"
 echo 85 >/sys/class/leds/lcd-backlight/brightness
-timeout -s KILL 190 /usr/local/bin/cube-render >/tmp/cube.log 2>&1 || { tail /tmp/cube.log;exit 1; }
+timeout -s KILL 190 /usr/local/bin/cube-render >/tmp/cube.log 2>&1 || {
+    tail /tmp/cube.log; exit 1
+}

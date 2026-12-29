@@ -2,45 +2,51 @@
 set -eu
 export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 case ${0##*/} in
-  off|poweroff) action=poweroff ;;
-  android|reboot) action=reboot ;;
-  *) exit 2 ;;
+    off | poweroff) action=poweroff ;;
+    android | reboot) action=reboot ;;
+    *) exit 2 ;;
 esac
 case "$#:${1-}" in
-  0:|1:-f|1:--check) ;;
-  *) echo "Usage: $action [--check|-f]" >&2; exit 2 ;;
+    0: | 1:-f | 1:--check) ;;
+    *)
+        echo "Usage: $action [--check|-f]" >&2; exit 2
+        ;;
 esac
 if [ "$(id -u)" != 0 ]; then
-  exec /usr/local/bin/doas -n "/usr/local/bin/$action" "$@"
+    exec /usr/local/bin/doas -n "/usr/local/bin/$action" "$@"
 fi
 cd /
 mode() {
-  awk '$2=="/" && $3=="ext4" {split($4,a,","); print a[1]}' /proc/mounts
+    awk '$2=="/" && $3=="ext4" {split($4,a,","); print a[1]}' /proc/mounts
 }
 initial=$(mode)
 case "$initial" in
-  rw|ro) ;;
-  *) echo "Missing ext4 root, cancelling" >&2; exit 1 ;;
+    rw | ro) ;;
+    *)
+        echo "Missing ext4 root, cancelling" >&2; exit 1
+        ;;
 esac
 test -x "/sbin/$action"
 restore() {
-  if [ "$initial" = rw ] && [ "$(mode)" = ro ]; then
-    mount -o remount,rw,nosuid,nodev,noatime / && [ "$(mode)" = rw ] || {
-      echo "Could not restore writable root" >&2; exit 1
-    }
-  fi
+    if [ "$initial" = rw ] && [ "$(mode)" = ro ]; then
+        mount -o remount,rw,nosuid,nodev,noatime / && [ "$(mode)" = rw ] || {
+            echo "Could not restore writable root" >&2; exit 1
+        }
+    fi
 }
 trap restore EXIT
 trap 'exit 1' INT HUP TERM
 sync
 if [ "$initial" = rw ]; then
-  mount -o remount,ro,nosuid,nodev,noatime / || {
-    echo "Close files open for writing on microSD and retry" >&2; exit 1
-  }
+    mount -o remount,ro,nosuid,nodev,noatime / || {
+        echo "Close files open for writing on microSD and retry" >&2; exit 1
+    }
 fi
-[ "$(mode)" = ro ] || { echo "Root still writable, cancelling" >&2; exit 1; }
+[ "$(mode)" = ro ] || {
+    echo "Root still writable, cancelling" >&2; exit 1
+}
 if [ "${1-}" = --check ]; then
-  echo "Checked ext4 ro, skipped /sbin/$action -f"
-  exit 0
+    echo "Checked ext4 ro, skipped /sbin/$action -f"
+    exit 0
 fi
 /sbin/"$action" -f

@@ -1,8 +1,12 @@
 #!/bin/sh
 set -eu
-[ "$(id -u)" = 0 ] || { echo "Use doas aurora";exit 1; }
+[ "$(id -u)" = 0 ] || {
+    echo "Use doas aurora"; exit 1
+}
 case ${1:-start} in
- start|stop|gpu|cpu) echo "${1:-start}" >/run/aurora.cmd;;
- status) cat /run/aurora.stats;;
- *) echo "aurora [start|cpu|gpu|status|stop]"; exit 2;;
+    start | stop | gpu | cpu) echo "${1:-start}" >/run/aurora.cmd ;;
+    status) cat /run/aurora.stats ;;
+    *)
+        echo "aurora [start|cpu|gpu|status|stop]"; exit 2
+        ;;
 esac
