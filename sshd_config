@@ -2,8 +2,8 @@ AddressFamily inet
 Port 22
 HostKey /etc/ssh/ssh_host_ed25519_key
 PidFile /run/hikari-sshd.pid
-AuthorizedKeysFile /etc/ssh/hikari.pub
-AllowUsers sony
+AuthorizedKeysFile /etc/ssh/hikari-%u.pub
+AllowUsers sony wh1sper
 PermitRootLogin no
 PubkeyAuthentication yes
 AuthenticationMethods publickey

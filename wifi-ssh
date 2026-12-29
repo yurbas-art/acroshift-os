@@ -30,6 +30,7 @@ if test -f /etc/ssh/hikari.off || test -z "$ip4" || ! sha256sum -c "$profile" >/
 fi
 if running && test "$(cat /run/hikari-sshd.address)" = "$ip4"; then exit 0; fi
 stop
+/usr/local/bin/hikari-admin
 mkdir -p /run/sshd
 /usr/sbin/sshd -t -f "$conf" -o "ListenAddress=$ip4"
 /usr/sbin/sshd -f "$conf" -o "ListenAddress=$ip4" -E /run/hikari-sshd.log

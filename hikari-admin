@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+# Keep the SD root nosuid. Stage only doas in the root-owned runtime directory.
+if [ -c /dev/null ]; then chmod 666 /dev/null; fi
+test -f /usr/bin/doas
+grep -q ' /run tmpfs ' /proc/mounts
+umask 077
+cp /usr/bin/doas /run/hikari-doas.new
+chown root:wheel /run/hikari-doas.new
+chmod 4750 /run/hikari-doas.new
+mv /run/hikari-doas.new /run/hikari-doas
