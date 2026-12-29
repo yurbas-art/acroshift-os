@@ -1,0 +1,17 @@
+{
+  "general": { "detectVersion": false },
+  "modules": [
+    "title", "separator",
+    "os",
+    { "type": "custom", "key": "Host", "format": "Sony Xperia acro S (LT26w)" },
+    "kernel", "uptime", "packages", "shell", "terminal",
+    { "type": "cpu", "format": "Qualcomm Snapdragon S3 MSM8260 (2) @ 1.51 GHz" },
+    "memory", "swap",
+    {
+      "type": "command",
+      "key": "Disk (/)",
+      "text": "df -kP / | awk 'NR==FNR {if ($2==\"/\" && $1!=\"rootfs\") {fs=$3; split($4,opt,\",\")}; next} $NF==\"/\" {printf \"%.1f MiB / %.1f MiB (%s) - %s [%s]\", $3/1024, $2/1024, $5, fs, opt[1]}' /proc/mounts -"
+    },
+    "localip", "battery", "locale", "break", "colors"
+  ]
+}
