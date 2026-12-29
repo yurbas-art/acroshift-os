@@ -1,4 +1,1 @@
-#!/bin/sh
-sync
-mount -o remount,ro / || { echo "Cannot remount SD read-only. Check open files."; exit 1; }
-reboot -f
+acro-power
