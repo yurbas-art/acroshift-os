@@ -1,0 +1,17 @@
+AddressFamily inet
+Port 22
+HostKey /etc/ssh/ssh_host_ed25519_key
+PidFile /run/hikari-sshd.pid
+AuthorizedKeysFile /etc/ssh/hikari.pub
+AllowUsers sony
+PermitRootLogin no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+DisableForwarding yes
+LoginGraceTime 20
+MaxAuthTries 3
+UseDNS no
+Subsystem sftp internal-sftp
