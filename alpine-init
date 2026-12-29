@@ -11,7 +11,7 @@ mdev -s
 [ -c /dev/ptmx ] || mknod /dev/ptmx c 5 2
 [ -c /dev/urandom ] || mknod /dev/urandom c 1 9
 chmod 1777 /tmp
-hostname alpine-lt26w
+hostname acroshift
 cd /root
 usb=/sys/class/android_usb/android0
 led=/sys/class/leds/green/brightness

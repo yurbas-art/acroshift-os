@@ -320,7 +320,7 @@ func keyboard() {
 func render() {
 	keys = keys[:0]
 	box(0, 0, viewW(), viewH(), bg)
-	panelText(16, 23, 1, mint, "ALPINE  /  LT26w")
+	panelText(16, 23, 1, mint, "AcroShift OS")
 	panelText(345, 23, 1, dim, read("/sys/class/power_supply/bq27520/capacity")+"%")
 	if menu || custom != "" {
 		btn(460, 0, 255, 76, "Терминал", "BACK")
@@ -471,7 +471,7 @@ func run() {
 	go events("pmic8xxx_pwrkey", input)
 	cmd := exec.Command("/bin/ash", "-c", "fastfetch; exec /bin/ash -i")
 	cmd.Dir = "/root"
-	cmd.Env = []string{"HOME=/root", "PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TERM=xterm", "LANG=C.UTF-8", "PS1=alpine:\\w # "}
+	cmd.Env = []string{"HOME=/root", "PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TERM=xterm", "LANG=C.UTF-8", "PS1=acroshift:\\w # "}
 	var err error
 	master, err = pty.StartWithSize(cmd, &pty.Winsize{Rows: 20, Cols: 43})
 	check(err)

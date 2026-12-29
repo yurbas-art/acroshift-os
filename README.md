@@ -1,4 +1,4 @@
-# Hikari Alpine · Sony Xperia acro S LT26w
+# AcroShift OS · Sony Xperia acro S LT26w
 
 Локальный проект для одной Xperia. Android загружается по умолчанию. Alpine 3.23.8 armv7 работает с отдельной ext4 на microSD под штатным ядром Sony 3.4.0. Сборка изменения интерфейса и драйверов выполняется без перезаписи boot. Репозиторий содержит исходники и сценарии. Для восстановления всего телефона понадобится отдельная резервная копия.
 
@@ -89,3 +89,7 @@ CPU рассчитывает вращение, перспективу и вид�
 На этом ПК команда `ssh xperia-admin` открывает сеанс wh1sper. Команда `ssh xperia-alpine` оставлена для sony. При смене IP обновить HostName в обоих профилях. Для отдельных команд использовать `doas id`, для административной оболочки — `doas -s`, выход — `exit`. Ключ wh1sper даёт полные права без второго пароля. Хранить его только на доверенном ПК.
 
 Для повторной настройки установить пакет doas, создать wh1sper в группе wheel с полем пароля * и оболочкой /bin/ash. Отдельный открытый ключ установить как /etc/ssh/hikari-wh1sper.pub (root, 0644), wh1sper.conf как /etc/doas.d/wh1sper.conf (root, 0600), hikari-admin как /usr/local/bin/hikari-admin (root, 0755). Создать ссылку /usr/local/bin/doas на /run/hikari-doas. При старте сервера wifi-ssh запускает hikari-admin для подготовки doas на tmpfs. Параметр nosuid у microSD сохраняется. Сами ключи в архив не входят.
+
+## AcroShift OS
+
+Имя узла acroshift задаётся в alpine-init и /etc/hostname. Файл motd соответствует /etc/motd. Для root используется fastfetch-local.jsonc, для wh1sper и sony — fastfetch-ssh.jsonc. Максимальная частота Adreno 220 читается из sysfs. Hikari остаётся кодовым именем устройства в путях и сценариях.

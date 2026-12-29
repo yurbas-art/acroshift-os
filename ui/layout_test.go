@@ -24,11 +24,11 @@ func TestPanelGlyphs(t *testing.T) {
 			}
 		}
 		pixels = [1280 * 1280]uint32{}
-		label(0, 0, 185*viewW()/720, 76*viewH()/1280, "ALPINE", mint, 1)
+		label(0, 0, 185*viewW()/720, 76*viewH()/1280, "AcroShift", mint, 1)
 		present()
 		for j := 0; j < 32; j++ {
-			for i := 0; i < 96; i++ {
-				u, v := (185*viewW()/720-96)/2+i, (76*viewH()/1280-32)/2+j
+			for i := 0; i < 144; i++ {
+				u, v := (185*viewW()/720-144)/2+i, (76*viewH()/1280-32)/2+j
 				p := []point{{u, v}, {719 - v, u}, {719 - u, 1279 - v}, {v, 1279 - u}}[a/90]
 				if frame[p.y*stride+p.x] != pixels[v*1280+u] {
 					t.Fatalf("resampled at %d", a)

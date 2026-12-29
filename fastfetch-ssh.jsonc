@@ -2,10 +2,11 @@
   "general": { "detectVersion": false },
   "modules": [
     "title", "separator",
-    "os",
+    {"type":"os","format":"AcroShift OS / {pretty-name} {arch}"},
     { "type": "custom", "key": "Host", "format": "Sony Xperia acro S (LT26w)" },
     "kernel", "uptime", "packages", "shell", "terminal",
     { "type": "cpu", "format": "Qualcomm Snapdragon S3 MSM8260 (2) @ 1.51 GHz" },
+    {"type": "command", "key": "GPU", "text": "awk '{printf \"Adreno 220 @ %.1f MHz max\", $1/1000000}' /sys/class/kgsl/kgsl-3d0/max_gpuclk"},
     "memory", "swap",
     {
       "type": "command",

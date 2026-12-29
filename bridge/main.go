@@ -99,7 +99,7 @@ func session(ch ssh.Channel, r <-chan *ssh.Request) {
 			}
 			cmd := exec.Command("/bin/busybox", args...)
 			cmd.Dir = "/root"
-			cmd.Env = []string{"PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm-256color", "PS1=alpine-lt26w:\x5cw # ", "USER=root", "SHELL=/bin/ash"}
+			cmd.Env = []string{"PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm-256color", "PS1=acroshift:\x5cw # ", "USER=root", "SHELL=/bin/ash"}
 			q.Reply(true, nil)
 			var err error
 			if size != nil {

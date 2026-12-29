@@ -86,7 +86,7 @@ func console() {
 	if scroll > 0 {
 		label(0, 0, 185*viewW()/720, 76*viewH()/1280, "-"+strconv.Itoa(scroll), mint, 1)
 	} else {
-		label(0, 0, 185*viewW()/720, 76*viewH()/1280, "ALPINE", mint, 1)
+		label(0, 0, 185*viewW()/720, 76*viewH()/1280, "AcroShift", mint, 1)
 	}
 	if !hidden {
 		keyboard()
