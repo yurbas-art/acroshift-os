@@ -65,3 +65,13 @@
 ### Fastfetch по SSH
 
 Профиль fastfetch-ssh.jsonc установлен в /home/sony/.config/fastfetch/config.jsonc. Запускать командой `fastfetch`. Опрос версии оболочки отключён, чтобы BusyBox не выводил справку. Модель и максимальная частота процессора заданы для LT26w вручную. Занятое место и режим монтирования читаются из df и /proc/mounts. Экранный терминал root использует собственный компактный профиль.
+
+## Проверка GPU
+
+В локальной root-консоли Xperia выполнить `gpu-test`. Для подробностей использовать `GPU_DEBUG=1 gpu-test`. Вход sony по Wi-Fi не даёт прав на /dev/kgsl-3d0. Тест одноразовый, работает вне экрана и освобождает ресурсы при выходе процесса. Штатный обработчик hikari-hotplug дополнен загрузкой leia_pfp_470.fw и leia_pm4_470.fw из /lib/firmware/sony. Файлы взяты из /system/etc/firmware этого телефона. В архиве их нет.
+
+Использован [экспериментальный рендерер Freedreno fdre-a2xx](https://github.com/freedreno/freedreno/tree/aa1e03a4f0881b9c3d02f23f080352419eccc9c9/fdre-a2xx). Собственный адаптер в gpu/ заменяет нужное тесту подмножество libdrm прямой работой с KGSL. Используется только фиксированный пример quad-flat. Для других размеров и произвольных команд адаптер не предназначен. Он не устанавливает системный драйвер Mesa, EGL или ускорение X11.
+
+KGSL сообщил Adreno 220, chip 02010001, GMEM 512 КиБ. В 10 последовательных запусках все 65536 пикселей каждого кадра совпали с образцом. Красная область 116 × 192, фон 0xff505050. Проверка при холодном старте после обновления обработчика прошивок остаётся отдельным этапом.
+
+Сборка из корня проекта с Flex, Bison и ARM GCC — `gpu/build.sh freedreno-master.tar.gz msm_kgsl.h /path/to/armv7/usr`. Нужны исходный [архив master](https://codeload.github.com/freedreno/freedreno/tar.gz/refs/heads/master) указанной ревизии, заголовок include/linux/msm_kgsl.h из дерева ядра Fuji и распакованный musl-dev 1.2.5-r24 Alpine armv7. Скрипт проверяет хеши первых двух входных файлов. Использовался GCC 4.9.4 nolibc с явным hard-float и KGSL_LD_EXTRA=,--no-warn-mismatch для целочисленных функций libgcc этого набора. Для согласованного hard-float инструментария оставить KGSL_LD_EXTRA пустым. CC и STRIP задают пути к инструментам. Проверенная сборка build/gpu-test имеет SHA-256 fadd42ec143a15f9cb3c2ae10d8f2a0215f4b5f7858e70e64ab4ba8fceae6667.
