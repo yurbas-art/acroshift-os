@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+[ "$#" = 1 ] && [ -f "$1" ] || { echo "earplay file.wav"; exit 2; }
+amixer controls | grep -q "numid=21,iface=MIXER,name='handset_rx'" || exit 1
+amixer controls | grep -q "numid=13,iface=MIXER,name='PCM Playback Sink'" || exit 1
+trap 'amixer -q cset numid=13 0,0,0; amixer -q cset numid=21 0' EXIT
+trap 'exit 1' INT TERM HUP
+amixer -q cset numid=21 1
+amixer -q cset numid=13 0,0,1
+aplay -D hw:0,0 -t wav -- "$1"

@@ -1,0 +1,59 @@
+#!/bin/sh
+export PATH=/usr/local/bin:/bin:/sbin:/usr/bin:/usr/sbin HOME=/root TERM=vt100
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs tmpfs /dev
+mount -t tmpfs -o mode=1777,size=48m tmpfs /tmp
+mount -t tmpfs -o mode=755,size=8m tmpfs /run
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mdev -s
+[ -c /dev/ptmx ] || mknod /dev/ptmx c 5 2
+[ -c /dev/urandom ] || mknod /dev/urandom c 1 9
+chmod 1777 /tmp
+hostname alpine-lt26w
+cd /root
+usb=/sys/class/android_usb/android0
+led=/sys/class/leds/green/brightness
+if [ -c /dev/ttyAMA0 ] && [ ! -e "$usb/enable" ]; then
+ echo "Alpine PID $$"
+ cat /etc/alpine-release
+ apk --version && fastfetch --version && test -c /dev/ptmx && test -x /usr/local/bin/touchui && fastfetch && echo "ALPINE SELFTEST OK"
+ reboot -f
+fi
+
+ip link set lo up
+if [ -r /etc/hikari-epoch ] && [ "$(date +%s)" -lt "$(cat /etc/hikari-epoch)" ]; then
+ date -u -s "@$(cat /etc/hikari-epoch)" >/dev/null
+fi
+echo /usr/local/bin/hikari-hotplug >/proc/sys/kernel/hotplug
+/usr/local/bin/wifi auto </dev/null >/tmp/wifi.log 2>&1 &
+# Local UI is independent of the USB transport.
+(
+ while :; do
+  [ -c /dev/fb0 ] && [ -c /dev/input/event2 ] || mdev -s
+  /usr/local/bin/touchui daemon >/tmp/touch.log 2>&1
+  sleep 1
+ done
+) </dev/null &
+if [ ! -e "$usb/enable" ]; then
+ while :; do sleep 60; done
+fi
+echo 0 > "$usb/enable"
+echo 0fce > "$usb/idVendor"
+echo 5176 > "$usb/idProduct"
+echo AlpineLT26w > "$usb/iSerial"
+echo Alpine > "$usb/iProduct"
+echo 0 > "$usb/bDeviceClass"
+echo adb > "$usb/functions"
+echo 1 > "$usb/enable"
+mdev -s
+if [ ! -c /dev/android_adb ]; then
+ set -- $(cat /sys/class/misc/android_adb/dev | tr : ' ')
+ mknod /dev/android_adb c "$1" "$2"
+fi
+for i in 1 2 3; do echo 65 > "$led"; sleep 1; echo 0 > "$led"; sleep 1; done
+while :; do
+ /usr/local/bin/usbssh
+ sleep 1
+done

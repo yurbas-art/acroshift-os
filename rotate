@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+a=$(cat /etc/hikari-angle 2>/dev/null || echo 0)
+case ${1:-next} in
+ next) a=$(((a+90)%360));;
+ 0|90|180|270) a=$1;;
+ *) echo "rotate [0|90|180|270]"; exit 2;;
+esac
+echo "$a" > /etc/hikari-angle.$$ && mv /etc/hikari-angle.$$ /etc/hikari-angle

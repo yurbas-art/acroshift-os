@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+cd /tmp
+stamp(){ cut -d' ' -f1 /proc/uptime; }
+sensors(){
+ cat /sys/class/power_supply/bq27520/uevent
+ cat /sys/class/power_supply/semc_battery_data/uevent
+ cat /sys/class/power_supply/bq27520/capacity
+ cat /sys/class/thermal/thermal_zone1/temp || true
+}
+uname -r
+df -h /
+free -m
+sensors
+testfile=$(mktemp /root/.bench.XXXXXX)
+sample=$(mktemp /tmp/bench.XXXXXX)
+trap 'rm -f "$testfile" "$sample"' EXIT
+echo 'CPU SHA256 64 MiB one worker'
+stamp
+dd if=/dev/zero bs=1M count=64 2>/dev/null | sha256sum
+stamp
+echo 'CPU SHA256 128 MiB two workers'
+stamp
+dd if=/dev/zero bs=1M count=64 2>/dev/null | sha256sum &
+worker=$!
+dd if=/dev/zero bs=1M count=64 2>/dev/null | sha256sum
+wait "$worker"
+stamp
+dd if=/dev/urandom of="$sample" bs=1M count=4 2>/dev/null
+echo 'write then direct read 4 MiB'
+stamp
+dd if="$sample" of="$testfile" bs=256k conv=fsync
+stamp
+dd if="$testfile" of=/dev/null iflag=direct bs=256k || true
+stamp
+cmp "$testfile" "$sample"
+rm "$sample"
+sensors
+cat /proc/asound/cards
+cat /sys/class/input/input*/name
+cat /proc/fb
+ls /sys/class/net
+dmesg |grep -Ei 'EXT4-fs error|mmcblk1: error|I/O error' |tail -8

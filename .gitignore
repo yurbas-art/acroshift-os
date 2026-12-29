@@ -1,0 +1,11 @@
+/build/
+/ui/glyphs
+/bridge/client.pub
+*.elf
+*.img
+*.so
+*.ko
+*.log
+*.key
+*.conf
+__pycache__/
