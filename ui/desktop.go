@@ -418,26 +418,15 @@ func (d *desktopView) paint(a *auroraScene) {
 			a.submits++
 		}
 	}
-	for layer, color := range shades {
-		for col := 0; col < 43; col++ {
-			phase := float64(col)*.155 + t*.92 + float64(layer)*1.62
-			mid := 498 + int(88*math.Sin(phase)+30*math.Cos(phase*1.8-1.45*t))
-			for j := -2; j <= 2; j++ {
-				z := int(8 - 3*math.Abs(float64(j)) + 1.8*math.Sin(3*phase+float64(j)+t*3))
-				ch := symbols[min(8, max(0, z))]
-				x, y := 16+col*16, mid+j*32
-				if a.cpu {
-					text(x, y, 1, color, string(ch))
-					continue
-				}
-				glyph := &a.sheets[layer][ch-32]
-				off := y*stride + x
-				for k := 0; k < 512; k += 16 {
-					copy(frame[off:off+16], glyph[k:k+16])
-					off += stride
-				}
-			}
-		}
+	r := ribbons{a, t, shades}
+	if a.cpu {
+		// CPU text uses the shared font renderer. Keep it on the UI goroutine.
+		saved := gpu
+		gpu = nil
+		r.desktopColumns(0, 43)
+		gpu = saved
+	} else {
+		painters.split(0, 43, r.desktopColumns)
 	}
 	// Slide a cached panel up from the dock. Discard old pixels while closing.
 	sliding := d.panel != 0 && d.slideCount >= 0
@@ -469,7 +458,7 @@ func (d *desktopView) paint(a *auroraScene) {
 	if moving || full {
 		hi = 1280
 	}
-	copyRows(lo, hi)
+	copyAnimatedRows(lo, hi)
 	panDisplay()
 	if sliding {
 		d.slideCount++
@@ -491,5 +480,30 @@ func (d *desktopView) paint(a *auroraScene) {
 		str := fmt.Sprintf("%s %.2f FPS mean=%.2f frames=%d batches=%d panel=%d last_slide=%.2f\n", mode, d.fps, float64(a.totalFrames)/time.Since(a.first).Seconds(), a.totalFrames, a.submits, d.panel, d.slideFPS)
 		os.WriteFile("/run/desktop.stats", []byte(str), 0644)
 		d.sample()
+	}
+}
+
+func (r ribbons) desktopColumns(first, end int) {
+	a, t, shades := r.scene, r.t, r.shades
+	for layer, color := range shades {
+		for col := first; col < end; col++ {
+			phase := float64(col)*.155 + t*.92 + float64(layer)*1.62
+			mid := 498 + int(88*math.Sin(phase)+30*math.Cos(phase*1.8-1.45*t))
+			for j := -2; j <= 2; j++ {
+				z := int(8 - 3*math.Abs(float64(j)) + 1.8*math.Sin(3*phase+float64(j)+t*3))
+				ch := symbols[min(8, max(0, z))]
+				x, y := 16+col*16, mid+j*32
+				if a.cpu {
+					text(x, y, 1, color, string(ch))
+					continue
+				}
+				glyph := &a.sheets[layer][ch-32]
+				off := y*stride + x
+				for k := 0; k < 512; k += 16 {
+					copy(frame[off:off+16], glyph[k:k+16])
+					off += stride
+				}
+			}
+		}
 	}
 }

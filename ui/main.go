@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -65,6 +66,8 @@ func main() {
 			gpu.close()
 		}
 	}()
+	painters = newRenderTeam(runtime.GOMAXPROCS(0))
+	defer painters.close()
 	run()
 }
 

@@ -123,37 +123,15 @@ func (a *auroraScene) paint() {
 			a.cost[0] += time.Since(pt).Seconds() * 1000
 		}
 	}
-	for layer, shade := range shades {
-		g := gpu
-		if a.cpu {
-			gpu = nil
-		}
-		// A ribbon of 40 columns follows a pair of travelling waves.
-		for col := 0; col < 40; col++ {
-			x := float64(col) / 39
-			phase := x*6.28 + t*.92 + float64(layer)*1.74
-			mid := 539 + 155*math.Sin(phase) + 77*math.Cos(phase*1.8-t*1.45)
-			span := 2 + int(2.4*(1+math.Sin(phase*1.4-t*.66)))
-			// Keep the full ribbon inside the animated viewport, including its tips.
-			center := max(150+span*32, min(938-(span+1)*32, int(mid)))
-			for j := -span; j <= span; j++ {
-				d := math.Abs(float64(j)) / float64(span+1)
-				z := int((1-d)*7 + .95*math.Sin(phase*3+float64(j)+t*3))
-				ch := symbols[min(8, max(0, z))]
-				y := center + j*32
-				if a.cpu {
-					text(40+col*16, y, 1, shade, string(ch))
-				} else {
-					glyph := &a.sheets[layer][ch-32]
-					off := y*stride + 40 + col*16
-					for k := 0; k < 512; k += 16 {
-						copy(frame[off:off+16], glyph[k:k+16])
-						off += stride
-					}
-				}
-			}
-		}
-		gpu = g
+	r := ribbons{a, t, shades}
+	if a.cpu {
+		// CPU text uses the shared font renderer. Keep it on the UI goroutine.
+		saved := gpu
+		gpu = nil
+		r.auroraColumns(0, 40)
+		gpu = saved
+	} else {
+		painters.split(0, 40, r.auroraColumns)
 	}
 	device = gpu
 	gpu = nil
@@ -189,11 +167,11 @@ func (a *auroraScene) paint() {
 	beforeCopy := time.Now()
 	switch {
 	case full:
-		copyRows(0, 1280)
+		copyAnimatedRows(0, 1280)
 	case update:
-		copyRows(93, 1052)
+		copyAnimatedRows(93, 1052)
 	default:
-		copyRows(150, 938)
+		copyAnimatedRows(150, 938)
 	}
 	beforePan := time.Now()
 	panDisplay()
@@ -249,4 +227,36 @@ func (a *auroraScene) palette(shades [3]int) error {
 	}
 	g.batches++
 	return nil
+}
+
+func (r ribbons) auroraColumns(first, end int) {
+	a, t, shades := r.scene, r.t, r.shades
+	for layer, shade := range shades {
+
+		// A ribbon of 40 columns follows a pair of travelling waves.
+		for col := first; col < end; col++ {
+			x := float64(col) / 39
+			phase := x*6.28 + t*.92 + float64(layer)*1.74
+			mid := 539 + 155*math.Sin(phase) + 77*math.Cos(phase*1.8-t*1.45)
+			span := 2 + int(2.4*(1+math.Sin(phase*1.4-t*.66)))
+			// Keep the full ribbon inside the animated viewport, including its tips.
+			center := max(150+span*32, min(938-(span+1)*32, int(mid)))
+			for j := -span; j <= span; j++ {
+				d := math.Abs(float64(j)) / float64(span+1)
+				z := int((1-d)*7 + .95*math.Sin(phase*3+float64(j)+t*3))
+				ch := symbols[min(8, max(0, z))]
+				y := center + j*32
+				if a.cpu {
+					text(40+col*16, y, 1, shade, string(ch))
+				} else {
+					glyph := &a.sheets[layer][ch-32]
+					off := y*stride + 40 + col*16
+					for k := 0; k < 512; k += 16 {
+						copy(frame[off:off+16], glyph[k:k+16])
+						off += stride
+					}
+				}
+			}
+		}
+	}
 }
