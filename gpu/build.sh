@@ -36,3 +36,7 @@ sed -n '/const char \*vertex_shader_asm =/,/^#endif/{ /^#endif/!p; }' tests/quad
 $cc -std=gnu99 -O1 -ffunction-sections -fdata-sections -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -nostdlib -static -I. -Iasm -I../includes -isystem $usr/include -include assert.h -Wl,--gc-sections${KGSL_LD_EXTRA:-} $lib/crt1.o $lib/crti.o kg.c freedreno.c program.c asm/ir.c parser.c lexer.c cube.c -Wl,--start-group $lib/libc.a -lgcc -Wl,--end-group $lib/crtn.o -o cube-render
 "${STRIP:-arm-linux-gnueabihf-strip}" cube-render
 cp cube-render "$out/cube-render"
+cp "$here/glyphs.c" .
+$cc -std=gnu99 -O1 -ffunction-sections -fdata-sections -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -nostdlib -static -I. -Iasm -I../includes -isystem $usr/include -include assert.h -Wl,--gc-sections${KGSL_LD_EXTRA:-} $lib/crt1.o $lib/crti.o kg.c freedreno.c program.c asm/ir.c parser.c lexer.c glyphs.c -Wl,--start-group $lib/libc.a -lgcc -Wl,--end-group $lib/crtn.o -o gpu-glyphs
+"${STRIP:-arm-linux-gnueabihf-strip}" gpu-glyphs
+cp gpu-glyphs "$out/gpu-glyphs"

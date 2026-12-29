@@ -37,3 +37,55 @@ func TestPanelGlyphs(t *testing.T) {
 		}
 	}
 }
+
+func referencePresent() {
+	for y := 0; y < 1280; y++ {
+		for x := 0; x < 720; x++ {
+			u, w := x, y
+			switch rotation {
+			case 90:
+				u, w = y, 719-x
+			case 180:
+				u, w = 719-x, 1279-y
+			case 270:
+				u, w = 1279-y, x
+			}
+			if landscape && (menu || custom != "" || w < 46 || (!hidden && w >= 405)) {
+				// Panel glyphs already use native screen coordinates.
+				frame[y*stride+x] = pixels[w*1280+u]
+			} else if landscape {
+				if hidden {
+					u, w = u*1408/1280, 46+(w-46)*800/674
+				}
+				frame[y*stride+x] = terminalFrame[w*1408+u]
+			} else {
+				frame[y*stride+x] = pixels[w*1280+u]
+			}
+		}
+	}
+}
+
+func TestCompositor(t *testing.T) {
+	defer func() { rotation = 0; landscape = false; hidden = false; menu = false }()
+	for i := range pixels {
+		pixels[i] = uint32(i)
+	}
+	for i := range terminalFrame {
+		terminalFrame[i] = uint32(i + 3000000)
+	}
+	for _, a := range []int{0, 90, 180, 270} {
+		rotation = a
+		landscape = a == 90 || a == 270
+		for mode := 0; mode < 3; mode++ {
+			hidden = mode == 1
+			menu = mode == 2
+			referencePresent()
+			want := frame
+			clear(frame[:])
+			present()
+			if frame != want {
+				t.Fatalf("rotation=%d mode=%d", a, mode)
+			}
+		}
+	}
+}

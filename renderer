@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+case ${1:-status} in
+ status) cat /run/acroshift-renderer;;
+ gpu|cpu)
+  [ "$(id -u)" = 0 ] || { echo 'Use doas renderer gpu|cpu';exit 1; }
+  echo "$1" > /etc/acroshift-renderer.new
+  mv /etc/acroshift-renderer.new /etc/acroshift-renderer
+  sleep 2
+  cat /run/acroshift-renderer;;
+ *) echo 'renderer [status|gpu|cpu]';exit 2;;
+esac

@@ -53,14 +53,22 @@ func rgb(c int) uint32 {
 }
 func box(x, y, w, h, c int) {
 	color := rgb(c)
-	for j := y; j < y+h; j++ {
-		for i := x; i < x+w; i++ {
-			if terminalDrawing {
-				terminalFrame[j*1408+i] = color
-			} else {
-				pixels[j*1280+i] = color
-			}
-		}
+	dest, pitch := pixels[:], 1280
+	if terminalDrawing {
+		dest, pitch = terminalFrame[:], 1408
+	}
+	if w == 1 && h == 1 {
+		dest[y*pitch+x] = color
+		return
+	}
+	off := y*pitch + x
+	line := dest[off : off+w]
+	for i := range line {
+		line[i] = color
+	}
+	for j := 1; j < h; j++ {
+		off += pitch
+		copy(dest[off:off+w], line)
 	}
 }
 func text(x, y, z, c int, s string) {
@@ -88,6 +96,10 @@ func text(x, y, z, c int, s string) {
 		} else if n < 0 || n > 94 {
 			n = 31
 		}
+		if gpu != nil && gpu.blit(n, x, y, z, c) {
+			x += 16 * z
+			continue
+		}
 		for j, a := range font[n*512 : (n+1)*512] {
 			if a == 0 {
 				continue
@@ -109,6 +121,10 @@ func light(x int) {
 	}
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--bench-gpu" {
+		benchGPU()
+		return
+	}
 	if len(os.Args) < 2 || os.Args[1] != "daemon" {
 		return
 	}
@@ -132,6 +148,12 @@ func main() {
 	ioctl(0x4611, 0)
 	check(os.WriteFile("/tmp/lcd.pid", []byte(strconv.Itoa(os.Getpid())), 0600))
 	defer os.Remove("/tmp/lcd.pid")
+	refreshRenderer()
+	defer func() {
+		if gpu != nil {
+			gpu.close()
+		}
+	}()
 	run()
 }
 
@@ -317,7 +339,7 @@ func keyboard() {
 	btn(510, 1174, 72, 100, "-", "-")
 	btn(582, 1174, 138, 100, "Enter", "ENTER")
 }
-func render() {
+func compose() {
 	keys = keys[:0]
 	box(0, 0, viewW(), viewH(), bg)
 	panelText(16, 23, 1, mint, "AcroShift OS")
@@ -360,6 +382,17 @@ func render() {
 		console()
 	}
 	present()
+}
+func render() {
+	old := gpu
+	batches := 0
+	if old != nil {
+		batches = old.batches
+	}
+	compose()
+	if gpu != old || (gpu != nil && batches != gpu.batches) {
+		rendererStatus()
+	}
 	copy(mem, unsafe.Slice((*byte)(unsafe.Pointer(&frame[0])), len(mem)))
 	ioctl(0x4606, uintptr(unsafe.Pointer(&v[0])))
 }
@@ -514,6 +547,9 @@ func run() {
 			dirty = true
 		case <-checkTick.C:
 			refreshAngle()
+			if refreshRenderer() {
+				dirty = true
+			}
 			if activeRedraw {
 				dirty = true
 				activeRedraw = false

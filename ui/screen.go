@@ -38,27 +38,54 @@ func angle() int {
 	return 0
 }
 func present() {
-	for y := 0; y < 1280; y++ {
-		for x := 0; x < 720; x++ {
-			u, w := x, y
-			switch rotation {
-			case 90:
-				u, w = y, 719-x
-			case 180:
-				u, w = 719-x, 1279-y
-			case 270:
-				u, w = 1279-y, x
+	if rotation == 0 {
+		for y := 0; y < 1280; y++ {
+			copy(frame[y*stride:y*stride+720], pixels[y*1280:y*1280+720])
+		}
+		return
+	}
+	if rotation == 180 {
+		for y := 0; y < 1280; y++ {
+			row := pixels[(1279-y)*1280:][:720]
+			dst := frame[y*stride:][:720]
+			for i := range dst {
+				dst[i] = row[719-i]
 			}
-			if landscape && (menu || custom != "" || w < 46 || (!hidden && w >= 405)) {
-				// Panel glyphs already use native screen coordinates.
-				frame[y*stride+x] = pixels[w*1280+u]
-			} else if landscape {
-				if hidden {
-					u, w = u*1408/1280, 46+(w-46)*800/674
+		}
+		return
+	}
+	// Select source rows once and transpose in strips to keep reads local.
+	var source [720][]uint32
+	var scaled [720]bool
+	for x := 0; x < 720; x++ {
+		w := x
+		if rotation == 90 {
+			w = 719 - x
+		}
+		if menu || custom != "" || w < 46 || (!hidden && w >= 405) {
+			source[x] = pixels[w*1280:][:1280]
+		} else {
+			if hidden {
+				w = 46 + (w-46)*800/674
+				scaled[x] = true
+			}
+			source[x] = terminalFrame[w*1408:][:1408]
+		}
+	}
+	for block := 0; block < 720; block += 16 {
+		for y := 0; y < 1280; y++ {
+			u := y
+			if rotation == 270 {
+				u = 1279 - y
+			}
+			alt := u * 1408 / 1280
+			dst := frame[y*stride+block:][:16]
+			for j := range dst {
+				i := u
+				if scaled[block+j] {
+					i = alt
 				}
-				frame[y*stride+x] = terminalFrame[w*1408+u]
-			} else {
-				frame[y*stride+x] = pixels[w*1280+u]
+				dst[j] = source[block+j][i]
 			}
 		}
 	}
@@ -117,8 +144,10 @@ func console() {
 			}
 			if g.BG < 16 {
 				box(16+x*16, start+y*32, 16, 32, palette[int(g.BG)%8])
+				under = palette[int(g.BG)%8]
 			}
 			if g.Char <= 32 {
+				under = bg
 				continue
 			}
 			color := white
@@ -126,6 +155,7 @@ func console() {
 				color = palette[int(g.FG)%8]
 			}
 			text(16+x*16, start+y*32, 1, color, string(g.Char))
+			under = bg
 		}
 	}
 	cur := term.Cursor()
