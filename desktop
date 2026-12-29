@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+[ "$(id -u)" = 0 ] || { echo 'Use doas desktop';exit 1; }
+case ${1:-home} in
+ home|terminal|monitor|network|settings|timer|aurora) echo "${1:-home}" >/run/desktop.cmd;;
+ status) cat /run/desktop.stats;;
+ enable) touch /etc/acroshift-desktop;echo home >/run/desktop.cmd;;
+ disable) rm -f /etc/acroshift-desktop;echo terminal >/run/desktop.cmd;;
+ *) echo "desktop [home|terminal|monitor|network|settings|timer|aurora|status|enable|disable]";exit 2;;
+esac

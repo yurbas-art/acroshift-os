@@ -42,11 +42,17 @@ func (a *auroraScene) selectCPU(cpu bool) {
 func auroraCommand(cmd string) {
 	switch cmd {
 	case "start":
+		desk = nil
 		scene = &auroraScene{start: time.Now()}
 		scene.selectCPU(false)
 		on = true
 		light(brightness)
 	case "stop":
+		if fromHome {
+			openHome()
+			return
+		}
+		desk = nil
 		scene = nil
 		rendererStatus()
 		os.WriteFile("/run/aurora.stats", []byte("stopped\n"), 0644)

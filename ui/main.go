@@ -535,23 +535,45 @@ func run() {
 	animation := make(chan struct{})
 	close(animation)
 	active := time.Now()
+	if _, err := os.Stat("/etc/acroshift-desktop"); err == nil {
+		openHome()
+	}
 	dirty := true
 	light(brightness)
 	for {
 		var next <-chan struct{}
-		if scene != nil {
+		if scene != nil && on {
 			next = animation
 		}
 		select {
 		case <-quit:
 			return
 		case p := <-input:
-			if scene != nil {
+			if desk != nil {
+				if p.x == -1 {
+					on = !on
+					if on {
+						light(brightness)
+						desk.full = true
+						desk.measured = time.Now()
+						desk.frames = 0
+						scene.first = time.Now()
+						scene.totalFrames = 0
+						scene.submits = 0
+					} else {
+						light(0)
+					}
+				} else if on {
+					desk.tap(p)
+				}
+			} else if scene != nil {
 				if p.x == -1 {
 					auroraCommand("stop")
 				} else {
 					scene.tap(p)
 				}
+			} else if on && p.x >= 0 && !menu && custom == "" && logical(p).x < 185 && logical(p).y < 76 {
+				openHome()
 			} else if p.x == -1 {
 				on = !on
 			} else if on {
@@ -562,13 +584,27 @@ func run() {
 		case <-changed:
 			dirty = true
 		case <-checkTick.C:
+			if c := read("/run/desktop.cmd"); c != "" {
+				os.Remove("/run/desktop.cmd")
+				deskCommand(c)
+				active = time.Now()
+				dirty = true
+			}
+			if desk != nil && on && time.Since(active) > 3*time.Minute {
+				on = false
+				light(0)
+			}
+			if scene != nil && read("/tmp/lcd.cmd") == "stop" {
+				os.Remove("/tmp/lcd.cmd")
+				return
+			}
 			if s := read("/run/aurora.cmd"); s != "" {
 				os.Remove("/run/aurora.cmd")
 				auroraCommand(s)
 				dirty = true
 				active = time.Now()
 			}
-			if scene != nil && time.Since(scene.start) > 120*time.Second {
+			if desk == nil && scene != nil && time.Since(scene.start) > 120*time.Second {
 				auroraCommand("stop")
 				dirty = true
 			}
@@ -614,7 +650,11 @@ func run() {
 				dirty = true
 			}
 		case <-next:
-			scene.paint()
+			if desk != nil {
+				desk.paint(scene)
+			} else {
+				scene.paint()
+			}
 		case <-paint.C:
 			if scene != nil {
 				continue
