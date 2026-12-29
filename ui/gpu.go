@@ -111,6 +111,9 @@ func (g *renderer) blit(n, x, y, z, fg int) bool {
 	}
 	a := &p[n%64]
 	dest, stride := pixels[:], 1280
+	if scene != nil {
+		dest, stride = frame[:], 736
+	}
 	if terminalDrawing {
 		dest, stride = terminalFrame[:], 1408
 	}

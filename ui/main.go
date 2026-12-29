@@ -54,6 +54,9 @@ func rgb(c int) uint32 {
 func box(x, y, w, h, c int) {
 	color := rgb(c)
 	dest, pitch := pixels[:], 1280
+	if scene != nil {
+		dest, pitch = frame[:], stride
+	}
 	if terminalDrawing {
 		dest, pitch = terminalFrame[:], 1408
 	}
@@ -528,6 +531,10 @@ func run() {
 	}()
 	checkTick := time.NewTicker(time.Second)
 	paint := time.NewTicker(40 * time.Millisecond)
+	animation := time.NewTicker(time.Second / 60)
+	animation.Stop()
+	defer animation.Stop()
+	animating := false
 	active := time.Now()
 	dirty := true
 	light(brightness)
@@ -536,7 +543,13 @@ func run() {
 		case <-quit:
 			return
 		case p := <-input:
-			if p.x == -1 {
+			if scene != nil {
+				if p.x == -1 {
+					auroraCommand("stop")
+				} else {
+					scene.tap(p)
+				}
+			} else if p.x == -1 {
 				on = !on
 			} else if on {
 				gesture(p, &origin)
@@ -546,6 +559,19 @@ func run() {
 		case <-changed:
 			dirty = true
 		case <-checkTick.C:
+			if s := read("/run/aurora.cmd"); s != "" {
+				os.Remove("/run/aurora.cmd")
+				auroraCommand(s)
+				dirty = true
+				active = time.Now()
+			}
+			if scene != nil && time.Since(scene.start) > 120*time.Second {
+				auroraCommand("stop")
+				dirty = true
+			}
+			if scene != nil {
+				continue
+			}
 			refreshAngle()
 			if refreshRenderer() {
 				dirty = true
@@ -584,7 +610,22 @@ func run() {
 			if menu || time.Since(active) < 2*time.Second || active.Second() == time.Now().Second() {
 				dirty = true
 			}
+		case <-animation.C:
+			if scene != nil {
+				scene.paint()
+			}
 		case <-paint.C:
+			if scene != nil {
+				if !animating {
+					animation.Reset(time.Second / 60)
+					animating = true
+				}
+				continue
+			}
+			if animating {
+				animation.Stop()
+				animating = false
+			}
 			if last != "" && time.Since(stamp) > 115*time.Millisecond {
 				last = ""
 				dirty = true
